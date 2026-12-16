@@ -1,0 +1,9 @@
+{
+  "repo": "tinylens/image-orientation-small",
+  "revision": "dfe36fa8bc66cd6242cde1fc85baba2053c60763",
+  "file": "onnx/model_quantized.onnx",
+  "size": 224,
+  "fit": "pad",
+  "turns": [0, 90, 180, 270],
+  "threshold": 0.9
+}

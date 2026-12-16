@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "image-rotator"
+version = "0.1.0"
+description = "Turn scanned photos the right way up and remove duplicate scans, locally."
+readme = "README.md"
+requires-python = ">=3.10,<3.15"
+dependencies = [
+    "numpy>=1.26,<3",
+    "Pillow>=10.4,<13",
+    "onnxruntime>=1.19,<2",
+    "huggingface_hub>=0.26,<2",
+    "opencv-python-headless>=4.10,<5",
+    "google-api-python-client>=2,<3",
+    "google-auth-oauthlib>=1,<2",
+    "python-dotenv>=1,<2",
+]
+
+[project.scripts]
+image-rotator = "image_rotator.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["image_rotator*"]
+
+[tool.setuptools.package-data]
+image_rotator = ["rotation/page.html", "rotation/models/*.json", "duplicates/page.html"]

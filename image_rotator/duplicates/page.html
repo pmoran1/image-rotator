@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duplicate review</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #16171a; color: #eee; font: 15px system-ui, sans-serif; }
+  header, footer { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 16px; }
+  main { flex: 1; min-height: 0; display: grid; gap: 10px; padding: 0 10px; }
+  figure { margin: 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 2px solid transparent; border-radius: 8px; }
+  figure:hover { border-color: #5a5e68; }
+  figure.kept { border-color: #3fb950; }
+  figure.kept figcaption { color: #3fb950; }
+  figure.excluded { border-color: #d9534f; }
+  figure.excluded img { opacity: .35; }
+  .frame { flex: 1; min-height: 0; overflow: hidden; cursor: pointer; }
+  .zoomed .frame { cursor: crosshair; }
+  img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  figcaption { padding: 4px 6px; font-size: 13px; color: #9a9da5; text-align: center; overflow-wrap: anywhere; }
+  button, select { font: inherit; color: inherit; background: #2b2d33; border: 1px solid #43464e; border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+  figcaption button { padding: 1px 8px; font-size: 12px; margin-left: 8px; }
+  button.no { background: #a4403d; border-color: #a4403d; }
+  .dim { color: #9a9da5; }
+  #note { color: #f0b24a; }
+  #match { font-weight: 600; padding: 4px 12px; border-radius: 6px; cursor: help; }
+  #match.high { background: #1d5c31; }
+  #match.medium { background: #7a5a12; }
+  #match.low { background: #7d302e; }
+</style>
+</head>
+<body>
+<header>
+  <select id="filter">
+    <option value="duplicate">Duplicates</option>
+    <option value="check">Unsure pairs</option>
+  </select>
+  <span id="progress"></span>
+  <span id="match" title="How alike the photos are: how little of the picture differs, and how exactly one lines up over the other. It is a score, not a percentage chance. 50 is the line used to sort pairs into the two lists."></span>
+  <span id="note"></span>
+</header>
+<main></main>
+<footer>
+  <span id="info" class="dim"></span>
+  <span>
+    <button id="back">↑ Back</button>
+    <button id="no" class="no">Enter: not duplicates</button>
+    <button id="skip">↓ Skip</button>
+  </span>
+</footer>
+<script>
+const $ = id => document.getElementById(id);
+const main = document.querySelector('main');
+let items = [], queue = [], at = 0, excluded = new Set(), loaded = 0, saving = false, pointer = null;
+
+const rating = score => score === null ? 'not measurable' : `${score}/100 ${score >= 75 ? 'high' : score >= 50 ? 'medium' : 'low'}`;
+const done = item => item.answer && (!item.answer.duplicate || item.answer.keep !== null);
+
+function mark() {
+  [...main.children].forEach(f => f.classList.toggle('excluded', excluded.has(+f.dataset.id)));
+}
+
+function exclude(n) {
+  const item = queue[at];
+  if (!item || item.files.length < 3 || !item.files[n]) return;
+  const id = item.files[n].id;
+  excluded.has(id) ? excluded.delete(id) : excluded.add(id);
+  mark();
+}
+
+function zoom() {
+  if (!main.classList.contains('zoomed') || !pointer) return;
+  const frame = document.elementFromPoint(pointer.x, pointer.y)?.closest('.frame');
+  if (!frame) return;
+  const box = frame.getBoundingClientRect();
+  const x = (pointer.x - box.left) / box.width * 100, y = (pointer.y - box.top) / box.height * 100;
+  // The same spot is magnified in every copy, so they can be compared.
+  for (const img of main.querySelectorAll('img')) {
+    img.style.transformOrigin = `${x}% ${y}%`;
+    img.style.transform = 'scale(4)';
+  }
+}
+
+function unzoom() {
+  main.classList.remove('zoomed');
+  for (const img of main.querySelectorAll('img')) img.style.transform = '';
+}
+
+function card(file, n, several) {
+  const figure = document.createElement('figure');
+  figure.dataset.id = file.id;
+  const frame = document.createElement('div');
+  frame.className = 'frame';
+  const img = document.createElement('img');
+  img.onload = () => loaded++;
+  img.src = `/image/${file.id}`;
+  img.alt = file.name;
+  frame.append(img);
+  // detail > 1 is the second half of a double-click, which must not answer the next set.
+  frame.onclick = event => { if (event.detail < 2) answer(true, file.id); };
+  const caption = document.createElement('figcaption');
+  caption.textContent = `${file.name} · ${file.width}×${file.height} · ${file.kb} KB`
+    + (several ? ` · match ${rating(file.score)}` : '');
+  if (several) {
+    const button = document.createElement('button');
+    button.textContent = 'not the same: leave out';
+    button.onclick = () => { exclude(n); button.blur(); };
+    caption.append(button);
+  }
+  figure.append(frame, caption);
+  return figure;
+}
+
+function show() {
+  const yes = queue.filter(i => done(i) && i.answer.duplicate).length;
+  const no = queue.filter(i => i.answer && !i.answer.duplicate).length;
+  $('progress').textContent = queue.length
+    ? `${Math.min(at + 1, queue.length)} of ${queue.length} · ${yes} approved · ${no} denied` : 'Nothing in this list';
+  unzoom();
+  main.replaceChildren();
+  loaded = 0;
+  const item = queue[at];
+  $('note').textContent = item ? item.note : '';
+  $('match').textContent = item ? `Match ${rating(item.score)}` : '';
+  $('match').className = !item || item.score === null ? '' : item.score >= 75 ? 'high' : item.score >= 50 ? 'medium' : 'low';
+  if (!item) {
+    $('info').textContent = queue.length ? 'End of the list. Press ↑ to go back.' : '';
+    return;
+  }
+  excluded = new Set(item.answer ? item.answer.excluded : []);
+  const count = item.files.length;
+  const columns = count > 4 ? 3 : count === 4 ? 2 : count;
+  main.style.gridTemplateColumns = `repeat(${columns}, 1fr)`;
+  main.style.gridTemplateRows = `repeat(${Math.ceil(count / columns)}, minmax(0, 1fr))`;
+  main.append(...item.files.map((file, n) => card(file, n, count > 2)));
+  mark();
+  if (done(item) && item.answer.duplicate) {
+    const kept = [...main.children].find(f => +f.dataset.id === item.answer.keep);
+    kept.classList.add('kept');
+    kept.querySelector('figcaption').prepend('KEEPING · ');
+  }
+  $('info').textContent = (done(item) ? `saved: ${item.answer.duplicate ? 'duplicates' : 'not duplicates'} · ` : '')
+    + `click the photo to keep (or press 1–${count}) · hold Space over a photo to zoom all of them`;
+  for (const file of (queue[at + 1] || {files: []}).files) new Image().src = `/image/${file.id}`;
+}
+
+function move(by) {
+  at = Math.max(0, Math.min(queue.length, at + by));
+  show();
+}
+
+async function answer(duplicate, keep = null) {
+  const item = queue[at];
+  if (!item || saving || loaded < item.files.length) return;
+  const out = duplicate ? [...excluded] : [];
+  if (duplicate && excluded.has(keep)) {
+    $('info').textContent = 'You left that photo out. Click its button again to put it back.';
+    return;
+  }
+  if (duplicate && item.files.length - out.length < 2) {
+    $('info').textContent = 'Leave at least two photos in, or press Enter for "not duplicates".';
+    return;
+  }
+  saving = true;
+  try {
+    const response = await fetch('/decide', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id: item.id, duplicate, keep, excluded: out})});
+    if (!response.ok) throw new Error(response.status);
+    item.answer = {duplicate, keep, excluded: out};
+    move(1);
+  } catch (error) {
+    $('info').textContent = 'Not saved. Is the review server still running?';
+  } finally {
+    saving = false;
+  }
+}
+
+function choose() {
+  queue = items.filter(i => i.status === $('filter').value);
+  const first = queue.findIndex(i => !done(i));
+  at = first < 0 ? queue.length : first;
+  show();
+}
+
+const actions = {Enter: () => answer(false), ArrowUp: () => move(-1), ArrowDown: () => move(1)};
+addEventListener('keydown', event => {
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (/^[1-9]$/.test(event.key)) {
+    const file = !event.repeat && queue[at]?.files[+event.key - 1];
+    if (file) answer(true, file.id);
+    return;
+  }
+  if (event.key !== ' ' && !actions[event.key]) return;
+  event.preventDefault();
+  if (event.key === ' ') {
+    main.classList.add('zoomed');
+    return zoom();
+  }
+  if (event.repeat && event.key === 'Enter') return;
+  actions[event.key]();
+});
+addEventListener('keyup', event => { if (event.key === ' ') unzoom(); });
+addEventListener('blur', unzoom);
+for (const [id, key] of [['no', 'Enter'], ['back', 'ArrowUp'], ['skip', 'ArrowDown']])
+  $(id).onclick = () => { actions[key](); $(id).blur(); };
+$('filter').onchange = () => { $('filter').blur(); choose(); };
+main.addEventListener('mousemove', event => { pointer = {x: event.clientX, y: event.clientY}; zoom(); });
+
+fetch('/items').then(r => r.json()).then(data => {
+  items = data;
+  for (const option of $('filter').options)
+    option.textContent += ` (${items.filter(i => i.status === option.value).length})`;
+  choose();
+});
+</script>
+</body>
+</html>

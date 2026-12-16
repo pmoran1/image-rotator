@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo review</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #16171a; color: #eee; font: 15px system-ui, sans-serif; }
+  header, footer { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 10px 16px; }
+  main { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+  img { position: absolute; top: 50%; left: 50%; transition: transform .15s; }
+  button, select { font: inherit; color: inherit; background: #2b2d33; border: 1px solid #43464e; border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+  button.primary { background: #2f6feb; border-color: #2f6feb; }
+  .dim { color: #9a9da5; }
+  #name { overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<header>
+  <select id="filter">
+    <option value="held">Model unsure</option>
+    <option value="rotated">Model will rotate</option>
+    <option value="sample">Spot check (random rotated)</option>
+    <option value="all">All photos</option>
+  </select>
+  <span id="progress"></span>
+  <span id="name" class="dim"></span>
+</header>
+<main><img id="photo" alt=""></main>
+<footer>
+  <span id="info" class="dim"></span>
+  <span>
+    <button id="back">↑ Back</button>
+    <button id="left">← Rotate left</button>
+    <button id="right">Rotate right →</button>
+    <button id="skip">↓ Skip</button>
+    <button id="save" class="primary">Enter: save and next</button>
+  </span>
+</footer>
+<script>
+const $ = id => document.getElementById(id);
+const photo = $('photo');
+const words = {0: 'leave as scanned', 90: 'rotate left', 180: 'turn upside down', 270: 'rotate right'};
+let items = [], queue = [], at = 0, turn = 0, saving = false;
+
+const angle = () => ((turn % 360) + 360) % 360;
+
+function fit() {
+  if (!photo.naturalWidth) return;
+  const box = document.querySelector('main');
+  const side = angle() % 180;
+  const w = side ? photo.naturalHeight : photo.naturalWidth;
+  const h = side ? photo.naturalWidth : photo.naturalHeight;
+  const scale = Math.min((box.clientWidth - 24) / w, (box.clientHeight - 12) / h, 1);
+  photo.style.width = photo.naturalWidth * scale + 'px';
+  // CSS turns clockwise; stored angles are anticlockwise.
+  photo.style.transform = `translate(-50%, -50%) rotate(${-turn}deg)`;
+}
+
+function info(item) {
+  const guess = item.guess == null ? 'no model guess'
+    : `model: ${words[item.guess]} (${Math.round(item.confidence * 100)}%)`;
+  $('info').textContent = `${guess} · ${item.status === 'reviewed' ? 'saved' : 'not saved'} · now: ${words[angle()]}`;
+}
+
+function show() {
+  const reviewed = queue.filter(i => i.status === 'reviewed').length;
+  $('progress').textContent = queue.length
+    ? `${Math.min(at + 1, queue.length)} of ${queue.length} · ${reviewed} saved` : 'Nothing in this list';
+  const item = queue[at];
+  photo.style.visibility = 'hidden';
+  if (!item) {
+    photo.removeAttribute('src');
+    $('name').textContent = '';
+    $('info').textContent = queue.length ? 'End of the list. Press ↑ to go back.' : '';
+    return;
+  }
+  turn = item.angle;
+  $('name').textContent = item.name;
+  photo.src = `/image/${item.id}`;
+  info(item);
+  if (queue[at + 1]) new Image().src = `/image/${queue[at + 1].id}`;
+}
+
+photo.onload = () => {
+  photo.style.transition = 'none';
+  fit();
+  photo.style.visibility = 'visible';
+  photo.offsetWidth;
+  photo.style.transition = '';
+};
+
+function rotate(by) {
+  if (!queue[at]) return;
+  turn += by;
+  fit();
+  info(queue[at]);
+}
+
+function move(by) {
+  at = Math.max(0, Math.min(queue.length, at + by));
+  show();
+}
+
+async function save() {
+  const item = queue[at];
+  if (!item || saving || photo.style.visibility === 'hidden') return;
+  saving = true;
+  try {
+    const response = await fetch('/decide', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({id: item.id, angle: angle()})});
+    if (!response.ok) throw new Error(response.status);
+    item.angle = angle();
+    item.status = 'reviewed';
+    move(1);
+  } catch (error) {
+    $('info').textContent = 'Not saved. Is the review server still running?';
+  } finally {
+    saving = false;
+  }
+}
+
+function choose() {
+  const f = $('filter').value;
+  queue = items.filter(i => f === 'all' || i[f]);
+  const first = queue.findIndex(i => i.status !== 'reviewed');
+  at = first < 0 ? queue.length : first;
+  show();
+}
+
+const actions = {ArrowLeft: () => rotate(90), ArrowRight: () => rotate(-90), ArrowUp: () => move(-1),
+  ArrowDown: () => move(1), Enter: save, ' ': save};
+addEventListener('keydown', event => {
+  if (!actions[event.key] || event.metaKey || event.ctrlKey || event.altKey) return;
+  event.preventDefault();
+  if (event.repeat && (event.key === 'Enter' || event.key === ' ')) return;
+  actions[event.key]();
+});
+for (const [id, key] of [['left', 'ArrowLeft'], ['right', 'ArrowRight'], ['back', 'ArrowUp'], ['skip', 'ArrowDown'], ['save', 'Enter']])
+  $(id).onclick = () => { actions[key](); $(id).blur(); };
+$('filter').onchange = () => { $('filter').blur(); choose(); };
+addEventListener('resize', fit);
+
+fetch('/items').then(r => r.json()).then(data => {
+  items = data;
+  const wanted = location.hash.slice(1);
+  if ([...$('filter').options].some(o => o.value === wanted)) $('filter').value = wanted;
+  choose();
+});
+</script>
+</body>
+</html>

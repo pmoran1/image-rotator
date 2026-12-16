@@ -1,0 +1,12 @@
+{
+  "repo": "DuarteBarbosa/deep-image-orientation-detection",
+  "revision": "9bc7687b9fd5152e220084ca23e13e7fa1daec38",
+  "file": "orientation_model_v2_0.9882.onnx",
+  "size": 384,
+  "fit": "stretch",
+  "resize": 416,
+  "mean": [0.485, 0.456, 0.406],
+  "std": [0.229, 0.224, 0.225],
+  "turns": [0, 270, 180, 90],
+  "threshold": 0.9
+}

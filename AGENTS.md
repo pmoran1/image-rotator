@@ -84,3 +84,25 @@ in the README.
 ## Keep out of the repository
 
 Photos, `.env`, tokens, model weights, and anyone's personal names or folder paths.
+
+## Agent skills
+
+### Issue tracker
+
+Track issues in GitHub on `pmoran1/image-rotator` using `gh`. Read [issue tracker conventions](docs/agents/issue-tracker.md) before creating issues, linking dependencies or triaging.
+
+### Triage labels
+
+Use the five canonical labels in [triage labels](docs/agents/triage-labels.md).
+
+### Domain docs
+
+Use the single-context layout in [domain docs](docs/agents/domain.md). Read [the glossary](GLOSSARY.md) and relevant ADRs before changing domain behavior.
+
+### Plans
+
+Use the [build plan](plans/build-plan.md) to find implementation issues and the [design plan](plans/design-plan.md) for utility behavior. Use [the pipeline handoff](docs/image-pipeline.md) when changing review, coverage or published results.
+
+### Branches and merging
+
+Work on a `feature/` or `fix/` branch. Use `scripts/merge-pr` for merges. Read [branches, checks and merging](docs/agents/merging.md) before pushing to `main`, merging, or changing a check.

@@ -1,0 +1,23 @@
+#!/bin/bash
+# Fails if a photo, video or database is anywhere except the places listed below.
+#   scripts/check-no-photos               checks every tracked file
+#   scripts/check-no-photos <revisions>   checks every file added or changed in those commits
+set -euo pipefail
+
+kinds='\.(jpe?g|heic|heif|tiff?|png|gif|webp|bmp|dng|cr2|cr3|nef|arw|raf|rwl|mov|mp4|m4v|sqlite3?|db)$'
+# Synthetic media fixtures live under the repository test directory.
+allowed='^tests/fixtures/'
+
+if (($#)); then
+  files=$(git -c core.quotePath=false log -m --format= --name-only --diff-filter=ACMRT "$@")
+else
+  files=$(git -c core.quotePath=false ls-files)
+fi
+
+found=$(printf '%s\n' "$files" | grep -Ei "$kinds" | grep -Ev "$allowed" | sort -u || true)
+if [[ -n $found ]]; then
+  echo "Blocked: these look like photos, videos or databases:" >&2
+  printf '  %s\n' "$found" >&2
+  echo "Put synthetic media fixtures in tests/fixtures/." >&2
+  exit 1
+fi

@@ -6,6 +6,10 @@ review uncertain results in a web page served from your own computer.
 
 Photos are processed locally. Source files are not modified.
 
+The [pipeline design plan](plans/design-plan.md) covers the proposed JSON handoff
+and migration of duplicate checking to a standalone utility. The commands below
+describe the current release.
+
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/), or Python 3.10 to 3.14
@@ -204,5 +208,5 @@ tests/
 ```
 
 Run the tests with `python -m unittest` in an environment where the project is
-installed. They need no network or model download. See `CLAUDE.md` for design
+installed. They need no network or model download. See [AGENTS.md](AGENTS.md) for design
 notes.

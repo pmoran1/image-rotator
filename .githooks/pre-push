@@ -1,0 +1,28 @@
+#!/bin/bash
+# Keeps family photos off GitHub and direct pushes off main.
+# Turn on once per clone with scripts/setup.
+set -euo pipefail
+
+root=$(git rev-parse --show-toplevel)
+remote=$1
+zero=0000000000000000000000000000000000000000
+
+while read -r _ local_sha remote_ref remote_sha; do
+  if [[ $remote_ref == refs/heads/main ]]; then
+    if [[ $local_sha == "$zero" ]]; then
+      echo "Blocked: this would delete main." >&2
+      exit 1
+    fi
+    if [[ $remote_sha != "$zero" ]] && ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+      echo "Blocked: this would overwrite commits on main. Run git pull --rebase first." >&2
+      exit 1
+    fi
+    if [[ ${ALLOW_MAIN:-} != 1 ]]; then
+      echo "Blocked: push a feature/ or fix/ branch and open a pull request." >&2
+      echo "If the owner asked for a direct push: ALLOW_MAIN=1 git push" >&2
+      exit 1
+    fi
+  fi
+  [[ $local_sha == "$zero" ]] && continue
+  "$root/scripts/check-no-photos" "$local_sha" --not --remotes="$remote"
+done

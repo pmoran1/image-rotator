@@ -1,70 +1,74 @@
-"""A private web page for judging photos one at a time."""
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+"""A loopback-only Flask review page with the existing local review interface."""
 import io
-import json
+from threading import Lock
 import webbrowser
 
+from flask import Flask, Response, jsonify, render_template, request
 from PIL import Image, ImageOps
+from werkzeug.serving import WSGIRequestHandler, make_server
 
 
-def review_server(port, page, images, items, decide):
-    """Return an HTTP server on 127.0.0.1 (port 0 picks a free one).
+class QuietHandler(WSGIRequestHandler):
+    def log(self, *args):
+        pass
 
-    It serves the HTML file `page` at /, `items()` as JSON at /items, and the photo
-    `images[n]` at /image/n. A JSON POST to /decide is handed to `decide(body)`;
-    ValueError, KeyError, TypeError or IndexError from it mean a bad request.
-    Requests for another host name, and non-JSON posts, are refused.
-    """
 
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *args):
-            pass
+def review_server(port, page, images, items, decide, report=None):
+    app = Flask(__name__, template_folder=str(page.parent), static_folder=None)
+    app.config['MAX_CONTENT_LENGTH'] = 64 * 1024
+    review_lock = Lock()
 
-        def reply(self, body=b'', kind='application/json', status=200):
-            self.send_response(status)
-            self.send_header('Content-Type', kind)
-            self.send_header('Content-Length', str(len(body)))
-            self.send_header('Cache-Control', 'no-store')
-            self.end_headers()
-            self.wfile.write(body)
+    @app.before_request
+    def check_host():
+        if request.host not in {f'127.0.0.1:{server.server_port}', f'localhost:{server.server_port}'}:
+            return '', 403
 
-        def local(self):
-            # Stops other websites reaching this server through a renamed host.
-            port = self.server.server_address[1]
-            return self.headers.get('Host') in {f'127.0.0.1:{port}', f'localhost:{port}'}
+    @app.after_request
+    def prevent_cache(response):
+        response.headers['Cache-Control'] = 'no-store'
+        return response
 
-        def do_GET(self):
-            if not self.local():
-                return self.reply(status=403)
-            if self.path == '/':
-                return self.reply(page.read_bytes(), 'text/html; charset=utf-8')
-            if self.path == '/items':
-                return self.reply(json.dumps(items()).encode())
-            kind, _, number = self.path[1:].partition('/')
-            if kind != 'image' or not number.isdigit() or int(number) >= len(images):
-                return self.reply(status=404)
-            with Image.open(images[int(number)]) as raw:
-                image = ImageOps.exif_transpose(raw).convert('RGB')
-            image.thumbnail((2000, 2000))
+    @app.get('/')
+    def index():
+        return render_template(page.name)
+
+    @app.get('/items')
+    def review_items():
+        return jsonify(items())
+
+    @app.get('/report')
+    def review_report():
+        with review_lock:
+            return jsonify(report() if report else {})
+
+    @app.get('/image/<int:number>')
+    def image(number):
+        try:
+            with Image.open(images[number]) as raw:
+                preview = ImageOps.exif_transpose(raw).convert('RGB')
+            preview.thumbnail((2000, 2000))
             data = io.BytesIO()
-            image.save(data, 'JPEG', quality=90)
-            self.reply(data.getvalue(), 'image/jpeg')
+            preview.save(data, 'JPEG', quality=90)
+        except (IndexError, OSError, ValueError):
+            return '', 404
+        return Response(data.getvalue(), mimetype='image/jpeg')
 
-        def do_POST(self):
-            # A JSON content type cannot be sent cross-site without permission we never give.
-            if not self.local() or self.path != '/decide' or self.headers.get('Content-Type') != 'application/json':
-                return self.reply(status=403)
-            try:
-                decide(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
-            except (ValueError, KeyError, TypeError, IndexError):
-                return self.reply(status=400)
-            self.reply(b'{}')
+    @app.post('/decide')
+    def decision():
+        if not request.is_json:
+            return '', 403
+        try:
+            with review_lock:
+                decide(request.get_json())
+        except (ValueError, KeyError, TypeError, IndexError, OSError):
+            return '', 400
+        return jsonify({})
 
-    return ThreadingHTTPServer(('127.0.0.1', port), Handler)
+    server = make_server('127.0.0.1', port, app, threaded=True, request_handler=QuietHandler)
+    return server
 
 
 def run(server, open_browser=True):
-    """Serve until Ctrl+C."""
     url = f'http://127.0.0.1:{server.server_address[1]}'
     print(f'Review at {url}  (answers save as you go; press Ctrl+C here when done)', flush=True)
     if open_browser:
@@ -73,3 +77,5 @@ def run(server, open_browser=True):
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        server.server_close()

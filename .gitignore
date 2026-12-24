@@ -11,3 +11,6 @@ token.json
 credentials.json
 *.onnx
 /models/
+.obsidian/
+*.py[cod]
+.pytest_cache/

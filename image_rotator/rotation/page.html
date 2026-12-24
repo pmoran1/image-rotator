@@ -21,10 +21,12 @@
   <select id="filter">
     <option value="held">Model unsure</option>
     <option value="rotated">Model will rotate</option>
-    <option value="sample">Spot check (random rotated)</option>
+    <option value="sample">Spot check proposed turns</option>
+    <option value="unchanged_sample">Spot check Photos left as scanned</option>
     <option value="all">All photos</option>
   </select>
   <span id="progress"></span>
+  <span id="summary" class="dim" aria-live="polite"></span>
   <span id="name" class="dim"></span>
 </header>
 <main><img id="photo" alt=""></main>
@@ -35,6 +37,7 @@
     <button id="left">← Rotate left</button>
     <button id="right">Rotate right →</button>
     <button id="skip">↓ Skip</button>
+    <button id="defer">Defer</button>
     <button id="save" class="primary">Enter: save and next</button>
   </span>
 </footer>
@@ -61,11 +64,11 @@ function fit() {
 function info(item) {
   const guess = item.guess == null ? 'no model guess'
     : `model: ${words[item.guess]} (${Math.round(item.confidence * 100)}%)`;
-  $('info').textContent = `${guess} · ${item.status === 'reviewed' ? 'saved' : 'not saved'} · now: ${words[angle()]}`;
+  $('info').textContent = `${guess} · ${item.outcome === 'deferred' ? 'deferred' : item.status === 'reviewed' ? 'saved' : 'not saved'} · now: ${words[angle()]}`;
 }
 
 function show() {
-  const reviewed = queue.filter(i => i.status === 'reviewed').length;
+  const reviewed = queue.filter(i => i.outcome).length;
   $('progress').textContent = queue.length
     ? `${Math.min(at + 1, queue.length)} of ${queue.length} · ${reviewed} saved` : 'Nothing in this list';
   const item = queue[at];
@@ -103,16 +106,18 @@ function move(by) {
   show();
 }
 
-async function save() {
+async function save(outcome = undefined) {
   const item = queue[at];
   if (!item || saving || photo.style.visibility === 'hidden') return;
   saving = true;
   try {
     const response = await fetch('/decide', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({id: item.id, angle: angle()})});
+      body: JSON.stringify({id: item.id, angle: angle(), outcome})});
     if (!response.ok) throw new Error(response.status);
     item.angle = angle();
-    item.status = 'reviewed';
+    item.status = outcome === 'deferred' ? 'needs review' : 'reviewed';
+    item.outcome = outcome || 'reviewed';
+    updateSummary();
     move(1);
   } catch (error) {
     $('info').textContent = 'Not saved. Is the review server still running?';
@@ -124,7 +129,7 @@ async function save() {
 function choose() {
   const f = $('filter').value;
   queue = items.filter(i => f === 'all' || i[f]);
-  const first = queue.findIndex(i => i.status !== 'reviewed');
+  const first = queue.findIndex(i => !i.outcome);
   at = first < 0 ? queue.length : first;
   show();
 }
@@ -139,9 +144,20 @@ addEventListener('keydown', event => {
 });
 for (const [id, key] of [['left', 'ArrowLeft'], ['right', 'ArrowRight'], ['back', 'ArrowUp'], ['skip', 'ArrowDown'], ['save', 'Enter']])
   $(id).onclick = () => { actions[key](); $(id).blur(); };
+$('defer').onclick = () => { save('deferred'); $('defer').blur(); };
 $('filter').onchange = () => { $('filter').blur(); choose(); };
 addEventListener('resize', fit);
 
+async function updateSummary() {
+  const response = await fetch('/report');
+  if (!response.ok) return;
+  const report = await response.json();
+  const {rotated, unchanged} = report.samples;
+  const skipped = Object.keys(report.skipped).length;
+  $('summary').textContent = `Proposed turns ${rotated.reviewed}/${rotated.sampled} reviewed (${rotated.available} available) · `
+    + `left as scanned ${unchanged.reviewed}/${unchanged.sampled} reviewed (${unchanged.available} available) · ${skipped} skipped`;
+}
+updateSummary();
 fetch('/items').then(r => r.json()).then(data => {
   items = data;
   const wanted = location.hash.slice(1);

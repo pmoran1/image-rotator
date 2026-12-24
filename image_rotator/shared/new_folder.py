@@ -1,6 +1,8 @@
 """The one way these tools write photos: into a folder that did not exist before."""
 from pathlib import Path
 
+from image_rotator.shared.batch import relative_name
+
 
 class NewFolder:
     """Creates `path`, refusing if it exists or overlaps any of `sources`.
@@ -19,7 +21,7 @@ class NewFolder:
 
     def write(self, name, data):
         """Write the bytes to `name` inside the folder and read them back to check."""
-        target = self.path / name
+        target = self.path / relative_name(name)
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open('xb') as f:
             f.write(data)

@@ -1,0 +1,6 @@
+#!/bin/bash
+# Run once after cloning: turns on the push guard.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+git config core.hooksPath .githooks
+echo "Push guard is on."

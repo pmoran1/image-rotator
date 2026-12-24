@@ -6,6 +6,10 @@ review uncertain results in a web page served from your own computer.
 
 Photos are processed locally. Source files are not modified.
 
+The [pipeline design plan](plans/design-plan.md) covers the proposed JSON handoff
+and migration of duplicate checking to a standalone utility. The commands below
+describe the current release.
+
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/), or Python 3.10 to 3.14
@@ -204,5 +208,33 @@ tests/
 ```
 
 Run the tests with `python -m unittest` in an environment where the project is
-installed. They need no network or model download. See `CLAUDE.md` for design
+installed. They need no network or model download. See [AGENTS.md](AGENTS.md) for design
 notes.
+
+## Reviewed batches and local callers
+
+Use a separate project folder for each selected batch. An optional `--members`
+file contains a JSON list of paths relative to `--photos`. Rotation remembers
+the selection for the next run.
+
+```sh
+image-rotator rotate scan-review --photos /path/to/scans --members sample.json --scan-only
+image-rotator rotate scan-review
+image-rotator rotate scan-review --publish --export /path/to/fresh-rotated-copies
+```
+
+Review or defer each item in **Spot check proposed turns** and **Spot check
+Photos left as scanned** before release. Omit `--export` to publish reviewed
+coverage alone. Optional `--include-held` copies
+unresolved Photos exactly. Originals remain eligible when no corrected copy is
+offered. Use a fresh export path when retrying an interrupted copy.
+
+The project keeps `report.json`, `status.json` and `published.json` in the
+rotation review-data folder. The status has an attempt ID, state, phase, elapsed
+time, progress when available, a stable resume reference, and a loopback review
+URL while review is running. A local caller can reopen the project with the same
+command or inspect a draft with `--scan-only`. Only a completed release sets
+`publication` in status. The version 1 publication records completed coverage,
+source and corrected-copy SHA-256 identities, the copy method and the verified
+export membership. The existing `--save` command remains available for a
+standalone copy and CSV report.

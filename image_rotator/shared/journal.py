@@ -30,7 +30,11 @@ class Journal:
         """Returns only once the row is on disk."""
         with self._lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            torn = self.path.exists() and self.path.stat().st_size and not self.path.read_bytes().endswith(b'\n')
+            torn = False
+            if self.path.exists() and self.path.stat().st_size:
+                with self.path.open('rb') as previous:
+                    previous.seek(-1, os.SEEK_END)
+                    torn = previous.read(1) != b'\n'
             with self.path.open('a') as f:
                 f.write(('\n' if torn else '') + json.dumps(row) + '\n')
                 f.flush()

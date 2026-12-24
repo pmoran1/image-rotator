@@ -66,17 +66,17 @@ in the README.
 - **Model outputs** differ. Each model file states its own output order and image
   preparation. Compressed models' probabilities add to about 0.996, not 1, so do
   not apply softmax to them again.
-- **Saved answers are matched by file name.** Rotation answers are keyed by
-  relative path, duplicate answers by the sorted paths of the set joined with `|`.
-  Changing either format, or letting a project switch photo folders, would lose
-  answers or apply them to the wrong pictures.
+- **Rotation answers bind to source bytes.** New answers use the relative path
+  and content hash. Legacy rotation paths are bound on first use when their
+  files predate the answers. The legacy duplicate command still uses the sorted
+  paths of the set joined with `|`.
 - **Re-saving JPEGs** loses visible detail at the scan's own settings. Rotation is
   lossless where `jpegtran` allows, otherwise quality 98 with no subsampling.
 - **Matching thresholds** (`matching.py`) were tuned against a person's judgement
   on scanned prints. The tests only cover clear cases, so compare results on a
   real collection before and after changing them.
 - **The duplicate search is not exhaustive.** It compares likely partners only.
-- **Review pages** are single HTML files with plain JavaScript and no build step.
+- **Review pages** use Flask, Jinja and plain JavaScript without a build step.
   They depend on the field names returned by `items()`. Keep the server's `Host`
   and `Content-Type` checks; they stop other websites reaching it.
 - **Long jobs** use `shared.WORKERS` (six at most) and print progress.

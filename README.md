@@ -13,7 +13,7 @@ describe the current release.
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/), or Python 3.10 to 3.14
-- JPEG or PNG photos
+- JPEG, PNG, HEIC or HEIF photos
 - Optional: `jpegtran` (part of libjpeg), for lossless JPEG rotation
 - An internet connection for the first run, to download the model
 
@@ -120,6 +120,7 @@ guess if it meets the threshold. Other photos are copied unrotated.
 | PNG | Rotated without loss |
 | JPEG, where `jpegtran` can rotate without loss | Rotated without loss |
 | Other JPEG | Re-encoded at quality 98, no chroma subsampling; the file is usually larger |
+| HEIC or HEIF | The rotated primary image is exported as a new HEIF file at quality 98. The original retains its HDR and auxiliary images. |
 
 `duplicates` reads `rotated` if it exists, otherwise the original photos.
 `duplicates --save` copies every photo except the ones you passed over when

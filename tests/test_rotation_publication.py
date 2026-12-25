@@ -81,3 +81,27 @@ class RotationPublicationTests(unittest.TestCase):
         self.assertIsNone(turned['outcome'])
         with self.assertRaisesRegex(SystemExit, 'sampled'):
             publish(self.project, self.root / 'changed')
+
+    def test_heif_sources_and_corrected_copy_keep_their_format(self):
+        sideways = self.sources / 'sideways.HEIC'
+        upright = self.sources / 'upright.heif'
+        Image.new('RGB', (50, 30), 'red').save(sideways, format='HEIF')
+        Image.new('RGB', (30, 50), 'blue').save(upright, format='HEIF')
+        originals = {path: file_hash(path) for path in (sideways, upright)}
+
+        review = self.prepare()
+        self.approve_samples(review)
+        export = self.root / 'copies'
+        result = json.loads(publish(self.project, export).read_text())
+
+        coverage = {row['name']: row['sha256'] for row in result['coverage']}
+        self.assertEqual(coverage[sideways.name], originals[sideways])
+        self.assertEqual(coverage[upright.name], originals[upright])
+        corrected = export / sideways.name
+        with Image.open(corrected) as image:
+            image.load()
+            self.assertEqual((image.format, image.size), ('HEIF', (30, 50)))
+        corrected_row = next(row for row in result['ancestry'] if row['name'] == sideways.name)
+        self.assertEqual(corrected_row['corrected_sha256'], file_hash(corrected))
+        self.assertEqual(file_hash(export / upright.name), originals[upright])
+        self.assertEqual({path: file_hash(path) for path in originals}, originals)

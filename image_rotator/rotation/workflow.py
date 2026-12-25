@@ -253,6 +253,8 @@ def rotated_bytes(path, angle):
             # High quality and full colour resolution: a scan's own settings lose visible
             # detail when saved a second time. Files come out several times larger.
             options.update(quality=98, subsampling=0)
+        elif kind == 'HEIF':
+            options['quality'] = 98
         data = io.BytesIO()
         image.rotate(angle, expand=True).save(data, kind, **options)
         return data.getvalue(), 'lossless' if kind == 'PNG' else 're-encoded'

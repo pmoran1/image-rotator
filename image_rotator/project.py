@@ -2,7 +2,7 @@
 originals/ folder, or from any other folder, where they stay."""
 from pathlib import Path
 
-SUFFIXES = {'.jpg', '.jpeg', '.png'}
+SUFFIXES = {'.jpg', '.jpeg', '.png', '.heic', '.heif'}
 
 
 class Project:
